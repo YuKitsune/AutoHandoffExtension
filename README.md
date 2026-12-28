@@ -1,9 +1,9 @@
 <h1 align="center">
-  vatSys Plugin Template
+  Auto Handoff
 </h1>
 
 <h3 align="center">
-  A batteries-included template for building vatSys plugins.
+  Starts handoffs automatically in vatSys.
 
   [![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/YuKitsune/AutoHandoffPlugin/build.yml?branch=main)](https://github.com/YuKitsune/AutoHandoffPlugin/actions/workflows/build.yml)
   [![License](https://img.shields.io/github/license/YuKitsune/AutoHandoffPlugin)](https://github.com/YuKitsune/AutoHandoffPlugin/blob/main/LICENSE)
@@ -11,206 +11,141 @@
   [![built with Fallout](https://img.shields.io/badge/built%20with-Fallout-F5C800?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTIiIGZpbGw9IiNGNUM4MDAiLz48ZyBmaWxsPSIjMTExIj48Y2lyY2xlIGN4PSIxMiIgY3k9IjEyIiByPSIzLjEiLz48cGF0aCBkPSJNOS45OSA5LjAyQTMuNiAzLjYgMCAwIDEgMTQuMDEgOS4wMkwxOC40OSAyLjM4QTExLjYgMTEuNiAwIDAgMCA1LjUxIDIuMzhaTTE1LjU5IDExLjc1QTMuNiAzLjYgMCAwIDEgMTMuNTggMTUuMjRMMTcuMDkgMjIuNDNBMTEuNiAxMS42IDAgMCAwIDIzLjU3IDExLjE5Wk0xMC40MiAxNS4yNEEzLjYgMy42IDAgMCAxIDguNDEgMTEuNzVMMC40MyAxMS4xOUExMS42IDExLjYgMCAwIDAgNi45MSAyMi40M1oiLz48L2c%2BPC9zdmc%2B)](https://github.com/Fallout-build/Fallout)
 </h3>
 
-## What's Included
+## About
 
-- **[vatSys Toolbox](https://github.com/YuKitsune/vatSysToolbox):** The common code that vatSys plugins need. The plugin uses it to report errors, show WPF views in vatSys windows, do background work, and send messages to other plugins. The toolbox is configured and ready to use.
-- **[MediatR](https://github.com/LuckyPennySoftware/MediatR):** Sends requests from the plugin to the handlers in `MyPlugin.Core`. Thus, the logic of the plugin stays separate from vatSys. It also handles the messages from other plugins.
-- **[MVVM Community Toolkit](https://learn.microsoft.com/dotnet/communitytoolkit/mvvm/):** Makes the view models of the WPF windows. It generates the properties and the commands that the views bind to.
-- **[Polyfill](https://github.com/SimonCropp/Polyfill):** Adds the newer C# features and .NET APIs to .NET Framework 4.7.2, which vatSys uses. Thus, you can use records and `init` properties in the plugin.
-- **[xUnit](https://xunit.net/), [Shouldly](https://docs.shouldly.org/), and [NSubstitute](https://nsubstitute.github.io/):** Test `MyPlugin.Core`. The tests do not need vatSys, thus they run on Windows, macOS, and Linux.
-- **[Fallout](https://github.com/Fallout-build/Fallout):** Builds the plugin. It compiles, tests, installs, packages, and releases the plugin, with the same commands on your computer and in GitHub Actions. It also downloads vatSys, so you do not need vatSys installed to build the plugin.
-- **[ILRepack](https://github.com/gluck/il-repack):** Merges the dependencies into the plugin assembly. This prevents conflicts with other plugins that use different versions of the same assemblies. See [ILRepack](#ilrepack).
-- **[release-please](https://github.com/googleapis/release-please):** Makes the releases from the commit messages. It updates the changelog and the version, and creates the GitHub release. See [Distribution](#distribution).
-- **GitHub workflows:** Build and test each push and pull request, and upload the plugin to each release.
+vatSys calculates the Z-Points in the route of each flight. A Z-Point is the point where the aircraft goes into a different airspace volume.
 
-## Getting Started
+This extension starts a handoff when an aircraft that you track is near the next Z-Point in its route.
+The handoff goes to the controller that owns the sector of that Z-Point.
 
-### Prerequisites
+The extension starts a handoff only when all of these conditions are true:
 
-You can build and test most of your plugin on Windows, macOS, or Linux. But vatSys runs only on Windows. Thus, to build the plugin, install it, and try it in vatSys, you must use Windows.
+- You track the flight, and no handoff of the flight is in progress.
+- The aircraft is at the next Z-Point in `HandoffLeadTimeSeconds` or less. See [Configuration](#configuration).
+- The controller of the next sector is online.
+- The controller of the next sector is not you.
+- Automatic handoff is enabled for the flight. It is enabled for all flights, unless a plugin disables it. See [Messages](#messages).
 
-On all computers, you need:
+> [!NOTE]
+> The extension does not know about extended coverage.
+> If a controller extends their coverage to the next sector, the extension does not start a handoff to that controller.
 
-- The .NET SDK, version 10.0.401 or later. This is the version that `global.json` specifies. Get it from the [.NET download page](https://dotnet.microsoft.com/download).
-- A GitHub account. The `vatSysToolbox` package is on GitHub Packages, and you need a GitHub token to download it. [Configuring NuGet and GitHub secrets](#configuring-nuget-and-github-secrets) tells you how to make the token.
+## Installation
 
-On the Windows computer where you run the plugin, you also need:
+Download the latest version from the [releases page](https://github.com/YuKitsune/AutoHandoffPlugin/releases).
+Each release has two files:
 
-- [vatSys](https://virtualairtrafficsystem.com/), with a profile to install the plugin into.
-- .NET Framework 4.7.2 or later. Most Windows computers already have it.
+- `AutoHandoffExtension.<version>.vsext`: The extension. Use this file if you have the vatSys Extension Host.
+- `AutoHandoffPlugin.<version>.zip`: The plugin. Use this file if you do not have the vatSys Extension Host.
 
-You do not need vatSys to build the plugin. It will be downloaded automatically as part of the build process.
+> [!WARNING]
+> Install the extension **or** the plugin. Do not install both.
 
-### Installing Fallout
+### As an extension (recommended)
 
-The build uses [Fallout](https://github.com/Fallout-build/Fallout). To install it, run this command in the root of the repository:
+1. Install the [vatSys Extension Host](https://github.com/YuKitsune/vatSysToolbox/tree/main/source/VatSysExtensionHost).
+2. Download `AutoHandoffExtension.<version>.vsext`.
+3. Copy the file into the `Plugins` folder of your profile: `Documents\vatSys Files\Profiles\<profile name>\Plugins`.
+4. Start vatSys, or select **Reload** in the Extension Manager if vatSys is open.
 
-```shell
-dotnet tool restore
+To update the extension, replace the `.vsext` file with the new one, then select **Reload** in the Extension Manager.
+
+### As a plugin
+
+1. Close vatSys.
+2. Download `AutoHandoffPlugin.<version>.zip`.
+3. Extract the zip file into the `Plugins` folder of your profile: `Documents\vatSys Files\Profiles\<profile name>\Plugins\AutoHandoffPlugin`.
+4. In the `AutoHandoffPlugin` folder, run `unblock-dlls.bat`. Windows blocks files that you download from the internet. This script unblocks them, so that vatSys can load them.
+5. Start vatSys.
+
+To update the plugin, close vatSys, and then do the steps again.
+
+## Configuration
+
+The configuration is in the `AutoHandoff.yaml` file.
+The extension and the plugin contain a default file.
+
+```yaml
+# The plugin starts the handoff when the aircraft is this number of seconds from the next Z-Point.
+HandoffLeadTimeSeconds: 60
 ```
 
-Then run the build targets with `dotnet fallout <target>`. For example:
+| Property | Description |
+|---|---|
+| `HandoffLeadTimeSeconds` | The extension starts the handoff when the aircraft is this number of seconds, or fewer, from the next Z-Point. It must be more than 0. |
 
-```shell
-dotnet fallout Compile
-```
+To change the configuration, put your `AutoHandoff.yaml` file in your profile.
+The extension uses the first file that it finds in these folders:
 
-If you do not want to install the tool, use the build scripts in place of `dotnet fallout`: `./build.sh` on macOS and Linux, or `.\build.cmd` on Windows.
+1. `Profile\Plugins\Configs\Auto Handoff`
+2. `Profile\Plugins\Configs`
+3. `Profile\Plugins`
+4. `Profile`
+5. The folder of the extension or the plugin (the default file)
 
-### Configuring NuGet and GitHub secrets
+If the file is not valid, the extension does not start, and vatSys shows the error.
+If you use the extension, correct the file, then select **Reload** in the Extension Manager.
+If you use the plugin, correct the file, then restart vatSys.
 
-The plugin uses [vatSysToolbox](https://github.com/YuKitsune/vatSysToolbox). vatSysToolbox is in the GitHub Packages NuGet feed. This feed requires authentication, even for public packages. You must supply a GitHub token to NuGet before you can restore the packages.
+## Messages
 
-1. Make a GitHub personal access token (classic) with the `read:packages` scope.
-2. Add the NuGet feed with your GitHub username and your token:
+Other plugins and extensions can send messages to Auto Handoff with [VatSysExtensions.Messaging](https://github.com/YuKitsune/vatSysToolbox/tree/main/source/VatSysExtensions.Messaging).
+The mailbox name of Auto Handoff is `dev.eoinmotherway.autohandoff`.
 
-    ```shell
-    dotnet fallout AddNuGetSource --nuget-username <username> --nuget-token <token>
-    ```
+The property names in the requests are case-sensitive.
+The callsigns are not case-sensitive.
 
-The GitHub workflows also need the packages. You'll need to add it as a secret to your repository:
+### Get the automatic handoff state of a flight
 
-1. In the repository, go to **Settings** > **Secrets and variables** > **Actions**.
-2. Add the `NUGET_USERNAME` secret, with your GitHub username.
-3. Add the `NUGET_TOKEN` secret, with your token.
+Tells you if automatic handoff is enabled for a flight.
 
-release-please opens the release pull request with the `GITHUB_TOKEN` of the workflow. GitHub does not let `GITHUB_TOKEN` open pull requests unless you allow it. In **Settings** > **Actions** > **General**, select **Allow GitHub Actions to create and approve pull requests**.
+| | |
+|---|---|
+| Kind | Request |
+| Type | `dev.eoinmotherway.autohandoff.get-auto-handoff-state` |
+| Content type | `application/json` |
+| Request | `{ "Callsign": "QFA1" }` |
+| Reply | `{ "Callsign": "QFA1", "IsEnabled": true }` |
 
-### Bootstrapping the plugin
+- `IsEnabled` is `true` unless a plugin disabled automatic handoff for the flight.
+- The reply does not tell you if the extension will start a handoff. The extension starts a handoff only when all the conditions in [About](#about) are true.
 
-The template uses these names:
+### Enable or disable automatic handoff for a flight
 
-- `My Plugin`: The display name of the plugin shown in vatSys.
-- `MyPlugin`: The name of the projects, the solution, the assemblies, the root namespaces, and the plugin directory. It must be a valid C# namespace.
-- `dev.example.my-plugin`: The mailbox name. Other plugins use this name to send messages to your plugin. Use a lowercase reverse DNS name.
+Enables or disables automatic handoff for a flight.
 
-To replace them with the names of your plugin:
+| | |
+|---|---|
+| Kind | Request |
+| Type | `dev.eoinmotherway.autohandoff.set-auto-handoff-state` |
+| Content type | `application/json` |
+| Request | `{ "Callsign": "QFA1", "IsEnabled": false }` |
+| Reply | `{ "Callsign": "QFA1", "IsEnabled": false }` |
 
-1. Select **Use this template** on GitHub to make your repository, then clone it.
-2. Run the `Bootstrap` target:
-
-    ```shell
-    dotnet fallout Bootstrap --plugin-name "Hold Plugin" --project-name HoldPlugin --mailbox-name dev.example.hold
-    ```
-
-3. Commit the changes.
-
-The `Bootstrap` target will configure the project with the values you provide.
-
-The target runs only when the `.template` file exists. Thus, you can run it only one time.
-
-### Installing the plugin
-
-To compile the plugin and install it in a vatSys profile, run this command on Windows:
-
-```shell
-dotnet fallout Install --profile-name "<profile name>"
-```
-
-The `Debug` configuration installs the plugin to `Documents\vatSys Files\Profiles\<profile name>\Plugins\MyPlugin - Debug`.
-
-The build compiles the plugin with a copy of vatSys that it downloads to `.fallout/temp`. To compile with a different vatSys installation, set `--vat-sys-path`.
-
-To remove the plugin from the profile:
-
-```shell
-dotnet fallout Uninstall --profile-name "<profile name>"
-```
-
-### Testing the plugin
-
-To run the tests:
-
-```shell
-dotnet fallout Test
-```
-
-The tests do not use vatSys. You can run them on Windows, macOS, and Linux.
-
-The `build` workflow runs the tests for each push and pull request to `main`. The `Package` target also runs them, thus a release cannot contain a plugin that fails its tests.
-
-## Project Structure
-
-- `MyPlugin`: The vatSys plugin. vatSys loads this assembly. It connects vatSys to the logic in `MyPlugin.Core`. It also contains the windows and the menu items. This is the only project that references vatSys.
-- `MyPlugin.Core`: The logic of the plugin. It does not reference vatSys. It targets .NET Framework 4.7.2 for the plugin, and .NET 10 for the tests. Thus, you can develop it on Windows, macOS, and Linux.
-- `MyPlugin.Tests`: The xUnit tests of `MyPlugin.Core`. It targets .NET 10, and it does not reference `MyPlugin`.
-- `build`: The Fallout build. It compiles, tests, installs, packages, and releases the plugin.
-
-```mermaid
-flowchart LR
-    vatSys["vatSys"]
-    Plugin["MyPlugin"]
-    Core["MyPlugin.Core"]
-    Tests["MyPlugin.Tests"]
-
-    Plugin --> vatSys
-    Plugin --> Core
-    Tests --> Core
-```
-
-### The example counter
-
-The template contains a small example, so you can see how the projects work together. Replace it with the functionality of your plugin.
-
-1. In vatSys, select `My Plugin` in the `Tools` menu. The plugin opens the counter window.
-2. The window shows the value of the counter. When you click `INCREMENT`, the `CounterViewModel` sends an `IncrementCounterRequest` with MediatR.
-3. The `IncrementCounterHandler` in `MyPlugin.Core` adds one to the `Counter`, and returns the new value.
-4. The view model sets its `Count` property to the new value, and the window shows it.
-
-```mermaid
-flowchart LR
-    subgraph Plugin["MyPlugin"]
-        View["CounterView"]
-        ViewModel["CounterViewModel"]
-    end
-    subgraph Core["MyPlugin.Core"]
-        Handler["IncrementCounterHandler"]
-        Counter["Counter"]
-    end
-
-    View -- binds to --> ViewModel
-    ViewModel -- IncrementCounterRequest --> Handler
-    Handler --> Counter
-```
-
-The view model uses the [MVVM Community Toolkit](https://learn.microsoft.com/dotnet/communitytoolkit/mvvm/). `[ObservableProperty]` makes the `Count` property, and `[RelayCommand]` makes the `IncrementCommand` that the button binds to. `MyPlugin.Tests` tests the handlers and the counter.
-
-## Distribution
-
-The plugin uses [release-please](https://github.com/googleapis/release-please) and [Conventional Commits](https://www.conventionalcommits.org/) to make releases:
-
-1. When you push commits to `main`, the `build` workflow compiles the plugin and runs the tests.
-2. The `release-please` workflow opens or updates the release pull request. The pull request updates `CHANGELOG.md` and `version.txt` from the commit messages.
-3. When you merge the release pull request, release-please creates the `v<version>` tag and the GitHub release. The release notes are the new entry in `CHANGELOG.md`.
-4. The `release-please` workflow then starts the `release` workflow on the tag. The `Release` target builds the plugin, and uploads the zip file to the release.
-
-The zip file contains the plugin assembly, `unblock-dlls.bat`, `CHANGELOG.md`, and `version.txt`.
-
-On `main` and on release tags, the build uses the version in `version.txt`. On other branches, the build does not set a version. Thus, the assembly has the version in the project file (`0.0.0`), and the name of the zip file has the short commit hash (for example, `MyPlugin.1a2b3c4.zip`). To build a different version, set `--force-version`.
-
-The `build` workflow does not run for the release pull request, because GitHub does not run workflows for pull requests that `GITHUB_TOKEN` opens. It runs when you merge the pull request into `main`.
-
-### ILRepack
-
-vatSys loads all the plugins into the same process. If two plugins use different versions of the same assembly (for example, vatSysToolbox or MediatR), vatSys can load only one of the versions. Then one of the plugins can use the incorrect version, and fail.
-
-To prevent this, the build uses [ILRepack](https://github.com/gluck/il-repack) to merge `MyPlugin.Core` and all the other dependencies into `MyPlugin.dll`. Each plugin then has its own copy of its dependencies, inside its own assembly. The `Install` and `Package` targets both merge the assemblies.
-
-Some assemblies must stay separate. For example, [Harmony](https://github.com/pardeike/Harmony) shares the patches of all the plugins that use it. If you merge it into your plugin, that shared state can break.
-
-To keep an assembly separate, add its file name to `RepackExcludedAssemblyFileNames` in `build/Build.cs`. The template has Harmony in the list as an example, but it is commented out. If your plugin uses Harmony, uncomment it:
+- `IsEnabled` is `false` to disable automatic handoff, and `true` to enable it again.
+- The reply gives the new state.
+- The extension keeps the state until vatSys closes, or until the extension stops. Then automatic handoff is enabled again for all flights.
+- The extension does not cancel a handoff that is in progress when you disable automatic handoff.
 
 ```csharp
-static readonly string[] RepackExcludedAssemblyFileNames =
-[
-    // Harmony must stay a separate assembly. Do not merge it into the plugin assembly.
-    "0Harmony.dll",
-];
+record AutoHandoffState(string Callsign, bool IsEnabled);
+
+var json = new JsonMessageSerializer();
+using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+
+try
+{
+    var reply = await messenger.RequestAsync(
+        "dev.eoinmotherway.autohandoff",
+        "dev.eoinmotherway.autohandoff.set-auto-handoff-state",
+        new { Callsign = "QFA1", IsEnabled = false },
+        json,
+        timeout.Token);
+
+    var state = reply.Deserialize<AutoHandoffState>(json);
+}
+catch (OperationCanceledException)
+{
+    // No reply. Auto Handoff is possibly not installed.
+}
 ```
-
-The build then copies the assembly next to `MyPlugin.dll`, and the zip file contains it.
-
-## Resources
-
-- [Fallout](https://github.com/Fallout-build/Fallout)
-- [vatSys Toolbox](https://github.com/YuKitsune/vatSysToolbox)

@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace AutoHandoffPlugin;
+namespace AutoHandoff;
 
 /// <summary>
 /// The flights that have automatic handoff disabled. Automatic handoff is enabled for all the other flights.

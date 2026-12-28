@@ -1,9 +1,9 @@
 using MediatR;
-using AutoHandoffPlugin.Contracts;
+using AutoHandoff.Contracts;
 using vatsys;
-using vatSysToolbox.Windows;
+using VatSysExtensions.Windows;
 
-namespace AutoHandoffPlugin.Handlers;
+namespace AutoHandoff.Handlers;
 
 public class InitiateHandoffHandler(IGuiInvoker guiInvoker) : IRequestHandler<InitiateHandoffRequest>
 {

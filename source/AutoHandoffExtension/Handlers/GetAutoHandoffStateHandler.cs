@@ -1,8 +1,8 @@
 using MediatR;
-using AutoHandoffPlugin.Contracts;
-using vatSysToolbox.MediatR;
+using AutoHandoff.Contracts;
+using VatSysExtensions.MediatR;
 
-namespace AutoHandoffPlugin.Handlers;
+namespace AutoHandoff.Handlers;
 
 [PluginMessageHandler(MessageTypes.GetAutoHandoffState)]
 public class GetAutoHandoffStateHandler(AutoHandoffExclusions exclusions)

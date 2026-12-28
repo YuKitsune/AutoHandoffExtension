@@ -24,15 +24,11 @@
     "ExecutableTarget": {
       "type": "string",
       "enum": [
-        "AddNuGetSource",
-        "Bootstrap",
         "Compile",
-        "DownloadVatSys",
-        "Install",
+        "InstallExtension",
+        "InstallPlugin",
         "Package",
         "Release",
-        "Repack",
-        "Test",
         "Uninstall"
       ]
     },
@@ -114,13 +110,21 @@
   "allOf": [
     {
       "properties": {
+        "BuildExtension": {
+          "type": "boolean",
+          "description": "Build the extension. The default is true"
+        },
+        "BuildPlugin": {
+          "type": "boolean",
+          "description": "Build the plugin. The default is true"
+        },
         "Configuration": {
           "type": "string",
           "enum": [
             "Debug",
             "Release"
           ],
-          "description": "Configuration to build - Default is 'Debug' (local) or 'Release' (server)"
+          "description": "Configuration to build - Default is 'Debug' when running locally, or 'Release' when running on a build server"
         },
         "ForceVersion": {
           "type": "string",
@@ -128,37 +132,16 @@
         },
         "GitHubToken": {
           "type": "string",
-          "description": "GitHub token for uploading the plugin to the release",
+          "description": "GitHub token for uploading the extension and the plugin to the release",
           "default": "Secrets must be entered via 'fallout :secrets [profile]'"
-        },
-        "MailboxName": {
-          "type": "string",
-          "description": "The reverse DNS name of the plugin mailbox (e.g. 'dev.example.hold')"
-        },
-        "NuGetToken": {
-          "type": "string",
-          "description": "GitHub personal access token (classic) with the read:packages scope, for the NuGet feed",
-          "default": "Secrets must be entered via 'fallout :secrets [profile]'"
-        },
-        "NuGetUsername": {
-          "type": "string",
-          "description": "GitHub username for the NuGet feed"
-        },
-        "PluginName": {
-          "type": "string",
-          "description": "The display name of the plugin (e.g. 'Hold Plugin')"
         },
         "ProfileName": {
           "type": "string",
-          "description": "The name of the vatSys profile where the plugin will be installed"
+          "description": "The name of the vatSys profile to install the extension to. If empty, the extension is installed globally (usually in Program Files)"
         },
-        "ProjectName": {
+        "VatSysExePath": {
           "type": "string",
-          "description": "The name of the project, the assembly, and the root namespace (e.g. 'HoldPlugin')"
-        },
-        "VatSysPath": {
-          "type": "string",
-          "description": "Path to the vatSys installation"
+          "description": "Path to vatSys.exe. If empty, the build downloads vatSys"
         }
       }
     },

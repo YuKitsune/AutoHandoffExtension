@@ -1,6 +1,6 @@
 using MediatR;
 
-namespace AutoHandoffPlugin.Contracts;
+namespace AutoHandoff.Contracts;
 
 /// <summary>
 /// Gets the automatic handoff state of a flight.

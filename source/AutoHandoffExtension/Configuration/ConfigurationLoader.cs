@@ -1,11 +1,11 @@
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
-namespace AutoHandoffPlugin.Configuration;
+namespace AutoHandoff.Configuration;
 
 public static class ConfigurationLoader
 {
-    public const string FileName = "AutoHandoffPlugin.yaml";
+    public const string FileName = "AutoHandoff.yaml";
 
     /// <exception cref="InvalidOperationException">The configuration is not valid.</exception>
     public static PluginConfiguration Load(string yaml)

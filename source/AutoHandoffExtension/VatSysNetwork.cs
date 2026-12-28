@@ -1,6 +1,6 @@
 using vatsys;
 
-namespace AutoHandoffPlugin;
+namespace AutoHandoff;
 
 public class VatSysNetwork : INetwork
 {

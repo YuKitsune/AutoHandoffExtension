@@ -1,0 +1,128 @@
+using System.IO;
+using MediatR;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using AutoHandoff.Configuration;
+using AutoHandoff.Contracts;
+using vatsys;
+using VatSysExtensions.Core;
+using VatSysExtensions.Core.Configuration;
+using VatSysExtensions.Core.Infrastructure;
+using VatSysExtensions.Hosting;
+using VatSysExtensions.MediatR;
+using VatSysExtensions.Messaging;
+using VatSysExtensions.Windows;
+
+namespace AutoHandoff;
+
+/// <summary>
+/// The vatSys extension. The vatSys Extension Host starts and stops it while vatSys runs.
+/// </summary>
+public class Extension : IExtension
+{
+#if DEBUG
+    public const string Name = "Auto Handoff - Debug";
+#else
+    public const string Name = "Auto Handoff";
+#endif
+
+    /// <summary>
+    /// The name that other plugins use to send messages to this extension.
+    /// Should be the same as the ID in extension.json.
+    /// </summary>
+    public const string MailboxName = "dev.eoinmotherway.autohandoff";
+
+    // The actions that undo things performed during startup, in the opposite sequence of the startup
+    readonly Stack<Action> _stopActions = new();
+
+    ILogger<Extension> _logger = null!;
+    IErrorWindow _errorWindow = null!;
+    IMediator _mediator = null!;
+
+    // The service collection already contains the logging services and ExtensionContext
+    public void ConfigureExtension(IServiceCollection services, ExtensionContext context)
+    {
+        services
+            // Write logs to a file in the vatSys Files folder, with a new file each day
+            .AddLogging(logging => logging.AddFile(Path.Combine(Helpers.GetFilesFolder(), "AutoHandoff-{Date}.log")))
+            .AddErrorWindow(Name)
+            .AddTimeProvider()
+            .AddWindowManager()
+            .AddPluginMessenger(MailboxName)
+            .AddMediatR(c => c.RegisterServicesFromAssemblyContaining<Extension>())
+            .AddSingleton(_ => LoadConfiguration(context))
+            .AddSingleton<INetwork, VatSysNetwork>()
+            .AddSingleton<AutoHandoffExclusions>();
+    }
+
+    public Task StartAsync(IServiceProvider serviceProvider, CancellationToken cancellationToken)
+    {
+        // Load the configuration first. If it is not valid, the start fails before it changes anything, and the
+        // extension host shows the error.
+        serviceProvider.GetRequiredService<PluginConfiguration>();
+
+        _logger = serviceProvider.GetRequiredService<ILogger<Extension>>();
+        _errorWindow = serviceProvider.GetRequiredService<IErrorWindow>();
+        _mediator = serviceProvider.GetRequiredService<IMediator>();
+
+        // Connect the MediatR handlers that have [PluginMessageHandler] to the messages from other plugins.
+        // Make sure you add all the handlers here before you start the messenger.
+        var messenger = serviceProvider.GetRequiredService<IPluginMessenger>();
+        var handlers = messenger.SubscribeHandlers(
+            typeof(Extension).Assembly,
+            _mediator,
+            new JsonMessageSerializer());
+        _stopActions.Push(handlers.Dispose);
+        messenger.Start();
+
+        // The extension host removes this callback when the extension stops
+        serviceProvider.GetRequiredService<IVatSysEvents>().SubscribeToFdrUpdates(OnFdrUpdated);
+
+        _logger.LogInformation("{Name} started", Name);
+        return Task.CompletedTask;
+    }
+
+    // Undo all that StartAsync did.
+    // After the extension is stopped, the extension host will dispose all services registered in IServiceProvider for
+    // you, so the messenger closes its mailbox, the work queue stops, etc.
+    // Anything you've configured yourself, or anything non-IDisposable that needs to be undone should be done here.
+    public Task StopAsync(IServiceProvider serviceProvider, CancellationToken cancellationToken)
+    {
+        while (_stopActions.Count > 0)
+            _stopActions.Pop()();
+
+        return Task.CompletedTask;
+    }
+
+    // The extension host loads the assembly from bytes, so the assembly has no location. Find the configuration file
+    // from the path in the extension context.
+    static PluginConfiguration LoadConfiguration(ExtensionContext context)
+    {
+        var filePath = ConfigurationLocator.LocateConfigurationFile(
+            Path.GetDirectoryName(context.AssemblyPath)!,
+            ConfigurationLoader.FileName,
+            Name);
+
+        return ConfigurationLoader.Load(File.ReadAllText(filePath));
+    }
+
+    // vatSys calls this on its own threads, not on the UI thread
+    void OnFdrUpdated(FDP2.FDR fdr)
+    {
+        _ = PublishFlightDataRecordUpdated(fdr);
+    }
+
+    async Task PublishFlightDataRecordUpdated(FDP2.FDR fdr)
+    {
+        try
+        {
+            var notification = new FlightDataRecordUpdatedNotification(ContractMapper.ToFlightDataRecord(fdr));
+            await _mediator.Publish(notification);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Cannot process the update of {Callsign}", fdr.Callsign);
+            _errorWindow.Show($"Cannot process the update of {fdr.Callsign}: {ex.Message}");
+        }
+    }
+}

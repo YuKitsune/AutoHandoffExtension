@@ -1,4 +1,4 @@
-namespace AutoHandoffPlugin;
+namespace AutoHandoff;
 
 /// <summary>
 /// Gives the state of the VATSIM network.

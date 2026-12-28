@@ -1,6 +1,6 @@
 using MediatR;
 
-namespace AutoHandoffPlugin.Contracts;
+namespace AutoHandoff.Contracts;
 
 /// <summary>
 /// Starts a handoff of a flight data record to a sector.

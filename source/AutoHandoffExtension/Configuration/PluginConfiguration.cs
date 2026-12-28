@@ -1,4 +1,4 @@
-namespace AutoHandoffPlugin.Configuration;
+namespace AutoHandoff.Configuration;
 
 public class PluginConfiguration
 {

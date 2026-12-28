@@ -1,4 +1,4 @@
-namespace AutoHandoffPlugin.Contracts;
+namespace AutoHandoff.Contracts;
 
 /// <summary>
 /// A copy of the vatSys flight data record (FDR), with only the data that the plugin uses.

@@ -1,9 +1,8 @@
 using System;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
-using System.Net.Http;
 using System.Runtime.Versioning;
+using System.Threading.Tasks;
 using Fallout.Common;
 using Fallout.Common.CI.GitHubActions;
 using Fallout.Common.Git;
@@ -11,59 +10,55 @@ using Fallout.Common.IO;
 using Fallout.Common.Tools.DotNet;
 using Fallout.Common.Tools.GitHub;
 using Fallout.Common.Tools.ILRepack;
+using Fallout.Common.Tooling;
 using Octokit;
 using Serilog;
+using VatSysExtensions.Fallout;
 
+// The project builds as a vatSys extension (Build.Extension.cs), and as a vatSys plugin (Build.Plugin.cs).
+// The targets in this file call the methods of both.
+// If you build only one of them, delete its file, and remove its calls from the targets.
 [SupportedOSPlatform("Windows")]
 [GitHubActions(
     "build",
     GitHubActionsImage.WindowsLatest,
     OnPushBranches = ["main"],
     OnPullRequestBranches = ["main"],
-    InvokedTargets =
-    [
-        nameof(AddNuGetSource),
-        nameof(Compile),
-    ],
-    ImportSecrets = [nameof(NuGetUsername), nameof(NuGetToken)],
+    InvokedTargets = [nameof(Compile)],
     FetchDepth = 0)]
-// The release-please workflow starts this workflow on the release tag, after it creates the release. A tag that
-// GITHUB_TOKEN pushes does not start other workflows, but a workflow dispatch does.
+// The release-please workflow starts this workflow on the release tag, after it creates the release.
+// A tag that GITHUB_TOKEN pushes does not start other workflows, but a workflow dispatch does.
 [GitHubActions(
     "release",
     GitHubActionsImage.WindowsLatest,
     On = [GitHubActionsTrigger.WorkflowDispatch],
-    InvokedTargets = [nameof(AddNuGetSource), nameof(Release)],
-    ImportSecrets = [nameof(GitHubToken), nameof(NuGetUsername), nameof(NuGetToken)],
+    InvokedTargets = [nameof(Release)],
+    ImportSecrets = [nameof(GitHubToken)],
     EnableGitHubToken = true,
     FetchDepth = 0,
     WritePermissions = [GitHubActionsPermissions.Contents])]
 partial class Build : FalloutBuild
 {
-    /// Support plugins are available for:
-    ///   - JetBrains ReSharper        https://nuke.build/resharper
-    ///   - JetBrains Rider            https://nuke.build/rider
-    ///   - Microsoft VisualStudio     https://nuke.build/visualstudio
-    ///   - Microsoft VSCode           https://nuke.build/vscode
+    [Parameter("Configuration to build - Default is 'Debug' when running locally, or 'Release' when running on a build server.")]
+    readonly Configuration Configuration = IsLocalBuild ? Configuration.Debug : Configuration.Release;
 
     public static int Main () => Execute<Build>();
 
-    [Parameter("Configuration to build - Default is 'Debug' (local) or 'Release' (server)")]
-    readonly Configuration Configuration = IsLocalBuild ? Configuration.Debug : Configuration.Release;
+    [Parameter("Build the extension. The default is true.")]
+    readonly bool BuildExtension = true;
 
-    [Parameter("The name of the vatSys profile where the plugin will be installed")]
+    [Parameter("Build the plugin. The default is true.")]
+    readonly bool BuildPlugin = true;
+
+    [Parameter("The name of the vatSys profile to install the extension to. If empty, the extension is installed globally (usually in Program Files).")]
     readonly string ProfileName;
-    
-    [Parameter("GitHub token for uploading the plugin to the release")]
+
+    [Parameter("Path to vatSys.exe. If empty, the build downloads vatSys.")]
+    readonly AbsolutePath VatSysExePath;
+
     [Secret]
+    [Parameter("GitHub token for uploading the extension and the plugin to the release")]
     readonly string GitHubToken;
-
-    [Parameter("GitHub username for the NuGet feed")]
-    readonly string NuGetUsername;
-
-    [Parameter("GitHub personal access token (classic) with the read:packages scope, for the NuGet feed")]
-    [Secret]
-    readonly string NuGetToken;
 
     [GitRepository]
     readonly GitRepository GitRepository;
@@ -71,275 +66,93 @@ partial class Build : FalloutBuild
     [Parameter("Version to use instead of the version in version.txt (e.g. 1.0.0-rc1)")]
     readonly string ForceVersion;
 
-    // The NuGet feed that contains the vatSysToolbox package
-    const string NuGetSourceName = "YuKitsune";
-    const string NuGetSourceUrl = "https://nuget.pkg.github.com/YuKitsune/index.json";
+    // The release files are {ReleaseName}Extension.{version}.vsext and {ReleaseName}Plugin.{version}.zip.
+    // The Bootstrap target sets the name to the project name without an Extension or Plugin suffix.
+    const string ReleaseName = "AutoHandoff";
 
-    const string ReleasePluginName = "AutoHandoffPlugin";
-    const string DebugPluginName = "AutoHandoffPlugin - Debug";
-    const string PluginAssemblyFileName = "AutoHandoffPlugin.dll";
-
-    // ILRepack does not merge these assemblies into the plugin assembly
+    // ILRepack does not merge these assemblies into the extension assembly
     static readonly string[] RepackExcludedAssemblyFileNames =
     [
-        // Harmony must stay a separate assembly. Do not merge it into the plugin assembly.
+        // Harmony must stay a separate assembly. Do not merge it into the extension assembly.
         // "0Harmony.dll",
     ];
 
-    string PluginDirectoryName => Configuration == Configuration.Debug ? DebugPluginName : ReleasePluginName;
-
-    AbsolutePath PluginProjectPath => RootDirectory / "source" / "AutoHandoffPlugin" / "AutoHandoffPlugin.csproj";
-    AbsolutePath PluginBuildOutputDirectory => TemporaryDirectory / "build";
-    // A build without a version uses the short commit hash, so that you can find the commit of the zip file
-    AbsolutePath PluginZipPath => TemporaryDirectory / $"AutoHandoffPlugin.{GetVersion() ?? GitRepository.Commit[..7]}.zip";
-    AbsolutePath PluginPackageDirectory => TemporaryDirectory / "package";
+    AbsolutePath ExtensionProjectPath => RootDirectory / "source" / "AutoHandoffExtension" / "AutoHandoffExtension.csproj";
 
     // release-please keeps the release version in this file
     AbsolutePath VersionFilePath => RootDirectory / "version.txt";
 
-    // vatSys paths
-    [Parameter("Path to the vatSys installation")]
-    AbsolutePath VatSysPath { get; }
-    AbsolutePath VatSysSetupDirectory => TemporaryDirectory / "vatsys-setup";
-    AbsolutePath VatSysExePath => VatSysPath ?? VatSysSetupDirectory / "bin" / "vatSys.exe";
-
-    Target DownloadVatSys => _ => _
-        .OnlyWhenStatic(() => VatSysPath == null && !VatSysExePath.FileExists())
-        .Executes(async () =>
-        {
-            var vatSysSetupUrl = "https://vatsys.sawbe.com/downloads/vatSysSetup.zip";
-            var zipPath = TemporaryDirectory / "vatSysSetup.zip";
-            var msiPath = TemporaryDirectory / "vatSysSetup.msi";
-
-            Log.Information("Downloading vatSys from {Url}", vatSysSetupUrl);
-            using var httpClient = new HttpClient();
-            var response = await httpClient.GetAsync(vatSysSetupUrl);
-            response.EnsureSuccessStatusCode();
-            await using var fileStream = File.Create(zipPath);
-            await response.Content.CopyToAsync(fileStream);
-            fileStream.Close();
-
-            Log.Information("Extracting vatSysSetup.zip");
-            ZipFile.ExtractToDirectory(zipPath, TemporaryDirectory, overwriteFiles: true);
-
-            Log.Information("Extracting vatSysSetup.msi");
-            VatSysSetupDirectory.CreateOrCleanDirectory();
-
-            // Use msiexec to extract the MSI contents
-            var msiExtractProcess = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = "msiexec",
-                Arguments = $"/a \"{msiPath}\" /qn TARGETDIR=\"{VatSysSetupDirectory}\"",
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true
-            });
-
-            if (msiExtractProcess != null)
-            {
-                await msiExtractProcess.WaitForExitAsync();
-                if (msiExtractProcess.ExitCode != 0)
-                {
-                    var error = await msiExtractProcess.StandardError.ReadToEndAsync();
-                    throw new Exception($"Failed to extract MSI: {error}");
-                }
-            }
-
-            if (!VatSysExePath.FileExists())
-                throw new Exception($"vatSys.exe not found at {VatSysExePath}");
-
-            Log.Information("vatSys.exe extracted to {Path}", VatSysExePath);
-        });
-
-    Target AddNuGetSource => _ => _
-        .Description("Adds the GitHub Packages NuGet feed with the GitHub credentials, or updates the credentials.")
-        .Requires(() => NuGetUsername)
-        .Requires(() => NuGetToken)
-        .Executes(() =>
-        {
-            // The .NET CLI can encrypt the password only on Windows
-            var storePasswordInClearText = !OperatingSystem.IsWindows();
-
-            var sourceExists = DotNetTasks.DotNet("nuget list source", logOutput: false)
-                .Any(o => o.Text.Contains(NuGetSourceUrl));
-
-            if (sourceExists)
-            {
-                Log.Information("Updating the credentials of the NuGet source {Name}", NuGetSourceName);
-                DotNetTasks.DotNetNuGetUpdateSource(s => s
-                    .SetName(NuGetSourceName)
-                    .SetSource(NuGetSourceUrl)
-                    .SetUsername(NuGetUsername)
-                    .SetPassword(NuGetToken)
-                    .SetStorePasswordInClearText(storePasswordInClearText));
-            }
-            else
-            {
-                Log.Information("Adding the NuGet source {Name}", NuGetSourceName);
-                DotNetTasks.DotNetNuGetAddSource(s => s
-                    .SetName(NuGetSourceName)
-                    .SetSource(NuGetSourceUrl)
-                    .SetUsername(NuGetUsername)
-                    .SetPassword(NuGetToken)
-                    .SetStorePasswordInClearText(storePasswordInClearText));
-            }
-        });
+    // The time that the build started. All the files of a build that is not a release get the same version from it.
+    readonly DateTime BuildTime = DateTime.UtcNow;
 
     Target Compile => _ => _
-        .DependsOn(DownloadVatSys)
-        .DependsOn(AddNuGetSource)
-        .Executes(() =>
+        .Executes(async () =>
         {
+            Assert.True(
+                BuildExtension || BuildPlugin,
+                "BuildExtension and BuildPlugin are both false, so the build has nothing to compile");
+
             var version = GetVersion();
+            var vatSysExePath = await GetVatSysExePath();
             Log.Information(
-                "Building version {Version} with configuration {Configuration} to {OutputDirectory}",
-                version ?? "(none)",
-                Configuration,
-                PluginBuildOutputDirectory);
+                "Building version {Version} with configuration {Configuration}",
+                version,
+                Configuration);
 
-            DotNetTasks.DotNetBuild(s =>
+            // Each build merges its dependencies into its assembly (see RepackAssembly)
+            if (BuildExtension)
             {
-                s = s
-                    .SetProjectFile(PluginProjectPath)
-                    .SetConfiguration(Configuration)
-                    .SetOutputDirectory(PluginBuildOutputDirectory)
-                    .SetProperty("VatSysPath", VatSysExePath.Parent.Parent);
+                CompileExtension(vatSysExePath, version);
+                RepackAssembly(vatSysExePath, ExtensionBuildOutputDirectory, ExtensionAssemblyFileName);
+            }
 
-                // Without a version, the assembly keeps the version in the project file
-                if (version is null)
-                    return s;
-
-                // The assembly version and the file version cannot have a pre-release label or build metadata
-                var majorMinorPatch = version.Split('-', '+')[0];
-                return s
-                    .SetVersion(version)
-                    .SetAssemblyVersion(majorMinorPatch)
-                    .SetFileVersion(majorMinorPatch)
-                    .SetInformationalVersion(version);
-            });
+            if (BuildPlugin)
+            {
+                CompilePlugin(vatSysExePath, version);
+                RepackAssembly(vatSysExePath, PluginBuildOutputDirectory, PluginAssemblyFileName);
+            }
         });
 
-    Target Repack => _ => _
+    // InstallExtension installs the package of a debug build. The Release target requires the release configuration.
+    Target Package => _ => _
         .DependsOn(Compile)
         .Executes(() =>
         {
-            var mainAssembly = PluginBuildOutputDirectory / PluginAssemblyFileName;
-            var assembliesToMerge = PluginBuildOutputDirectory
-                .GlobFiles("*.dll")
-                .Except([mainAssembly, ..RepackExcludedAssemblyFileNames.Select(f => PluginBuildOutputDirectory / f)])
-                .ToArray();
-
-            if (!mainAssembly.FileExists())
-                throw new Exception($"Main assembly not found: {mainAssembly}");
-
-            foreach (var assembly in assembliesToMerge.Where(a => !a.FileExists()))
-                Log.Warning("Assembly not found (will be skipped): {Assembly}", assembly);
-
-            var existingAssemblies = assembliesToMerge.Where(a => a.FileExists()).ToArray();
-            if (existingAssemblies.Length == 0)
+            if (BuildExtension)
             {
-                Log.Information("No assemblies found to repack, skipping");
-                return;
+                PackageExtension();
             }
 
-            var settings = new ILRepackSettings()
-                .SetAssemblies([mainAssembly.ToString(), ..existingAssemblies.Select(a => a.ToString())])
-                .SetInternalize(false)
-                .SetParallel(true)
-                .SetOutput(mainAssembly.ToString())
-                .SetLib(PluginBuildOutputDirectory.ToString());  // Tell ILRepack where to find referenced assemblies
-
-            Log.Information("Repacking {Count} assemblies into {MainAssembly}", existingAssemblies.Length, mainAssembly);
-            foreach (var assembly in existingAssemblies)
-                Log.Information("  - {Assembly}", assembly.Name);
-
-            ILRepackTasks.ILRepack(settings);
-
-            // Clean up original merged DLLs
-            foreach (var assembly in existingAssemblies)
+            if (BuildPlugin)
             {
-                assembly.DeleteFile();
-                Log.Information("Deleted {Assembly}", assembly);
+                PackagePlugin();
             }
-
-            Log.Information("Repack complete");
         });
 
+    // Uninstalls both the extension and the plugin, so that vatSys does not run an old build of the other one.
     Target Uninstall => _ => _
-        .Requires(() => ProfileName)
         .Executes(() =>
         {
-            var pluginsDirectory = GetVatSysPluginsDirectory(ProfileName);
-            AbsolutePath[] pluginDirectories =
-            [
-                pluginsDirectory / DebugPluginName,
-                pluginsDirectory / ReleasePluginName
-            ];
-
-            foreach (var pluginDirectory in pluginDirectories)
-            {
-                pluginDirectory.DeleteDirectory();
-                Log.Information("Plugin uninstalled from {Directory}", pluginDirectory);
-            }
+            UninstallExtension();
+            UninstallPlugin();
         });
 
-    Target Install => _ => _
-        .Requires(() => ProfileName)
-        .DependsOn(Compile)
-        .DependsOn(Repack)
+    Target InstallExtension => _ => _
+        .DependsOn(Package)
         .DependsOn(Uninstall)
         .Executes(() =>
         {
-            var pluginsDirectory = GetVatSysPluginsDirectory(ProfileName);
-            Log.Information("Installing plugin to {TargetDirectory}", pluginsDirectory);
-
-            if (!pluginsDirectory.Exists())
-                pluginsDirectory.CreateDirectory();
-
-            // Copy plugin assemblies
-            var pluginDirectory = pluginsDirectory / PluginDirectoryName;
-            pluginDirectory.CreateOrCleanDirectory();
-            foreach (var absolutePath in PluginBuildOutputDirectory.GetFiles())
-            {
-                absolutePath.CopyToDirectory(pluginDirectory, ExistsPolicy.MergeAndOverwrite);
-            }
-
-            Log.Information("Plugin installed to {PluginsDirectory}", pluginDirectory);
+            Assert.True(BuildExtension, "Cannot install the extension, because BuildExtension is false");
+            InstallExtensionInternal();
         });
 
-    Target Package => _ => _
+    Target InstallPlugin => _ => _
         .DependsOn(Compile)
-        .DependsOn(Repack)
-        .Requires(() => Configuration == Configuration.Release)
+        .DependsOn(Uninstall)
         .Executes(() =>
         {
-            var unblockDllsScript = RootDirectory / "unblock-dlls.bat";
-            var changelog = RootDirectory / "CHANGELOG.md";
-
-            PluginPackageDirectory.CreateOrCleanDirectory();
-
-            // Copy plugin assemblies
-            foreach (var absolutePath in PluginBuildOutputDirectory.GetFiles().Where(f => f.Extension != ".pdb"))
-            {
-                absolutePath.CopyToDirectory(PluginPackageDirectory, ExistsPolicy.MergeAndOverwrite);
-            }
-
-            unblockDllsScript.CopyToDirectory(PluginPackageDirectory, ExistsPolicy.FileOverwrite);
-
-            // release-please makes the changelog with the first release
-            if (changelog.FileExists())
-                changelog.CopyToDirectory(PluginPackageDirectory, ExistsPolicy.FileOverwrite);
-            else
-                Log.Warning("Changelog not found (will be skipped): {Changelog}", changelog);
-
-            if (GetVersion() is { } version)
-                (PluginPackageDirectory / "version.txt").WriteAllText(version);
-
-            if (PluginZipPath.FileExists())
-                PluginZipPath.DeleteFile();
-
-            Log.Information("Packaging {OutputDirectory} to {ZipPath}", PluginPackageDirectory, PluginZipPath);
-            PluginPackageDirectory.ZipTo(PluginZipPath);
+            Assert.True(BuildPlugin, "Cannot install the plugin, because BuildPlugin is false");
+            InstallPluginInternal();
         });
 
     Target Release => _ => _
@@ -350,14 +163,13 @@ partial class Build : FalloutBuild
         .Executes(async () =>
         {
             var version = GetVersion();
-            Assert.NotNull(version, "A release needs a version. Run the release on main or on a release tag, or set --force-version");
             var tagName = $"v{version}";
 
-            // release-please creates the release. This target only uploads the plugin to it.
+            // release-please creates the release. This target only uploads the extension and the plugin to it.
             Log.Information("Finding GitHub release {TagName}", tagName);
 
             var credentials = new Credentials(GitHubToken);
-            var githubClient = new GitHubClient(new ProductHeaderValue("nuke-build"))
+            var githubClient = new GitHubClient(new ProductHeaderValue("fallout-build"))
             {
                 Credentials = credentials
             };
@@ -368,32 +180,88 @@ partial class Build : FalloutBuild
             var release = await githubClient.Repository.Release.Get(repositoryOwner, repositoryName, tagName);
             Log.Information("Release found: {ReleaseUrl}", release.HtmlUrl);
 
-            // Upload the zip file as an asset
-            using var zipStream = File.OpenRead(PluginZipPath);
+            if (BuildExtension)
+            {
+                await UploadPackages(githubClient, release, ExtensionPackageDirectory);
+            }
+
+            if (BuildPlugin)
+            {
+                await UploadPackages(githubClient, release, PluginPackageDirectory);
+            }
+        });
+
+    // Locates or downloads vatSys, and returns the path to the vatSys.exe file.
+    async Task<AbsolutePath> GetVatSysExePath()
+    {
+        return VatSysExePath ?? await VatSysBuildTasks.FindOrDownloadVatSys();
+    }
+
+    // Merges all the dependencies into the extension assembly, and deletes the merged files.
+    void RepackAssembly(AbsolutePath vatSysExePath, AbsolutePath outputDirectory, string assemblyFileName)
+    {
+        var mainAssembly = outputDirectory / assemblyFileName;
+        var assembliesToMerge = outputDirectory
+            .GlobFiles("*.dll")
+            .Except([mainAssembly, ..RepackExcludedAssemblyFileNames.Select(f => outputDirectory / f)])
+            .ToArray();
+
+        if (!mainAssembly.FileExists())
+        {
+            throw new Exception($"Main assembly not found: {mainAssembly}");
+        }
+
+        if (assembliesToMerge.Length == 0)
+        {
+            Log.Information("No assemblies found to repack, skipping");
+            return;
+        }
+
+        // Do not internalize: the extension host finds the VatSysExtensions.Hosting types by their public full names
+        var settings = new ILRepackSettings()
+            .SetAssemblies([mainAssembly.ToString(), ..assembliesToMerge.Select(a => a.ToString())])
+            .SetInternalize(false)
+            .SetParallel(true)
+            .SetOutput(mainAssembly.ToString())
+            // Tell ILRepack where to find the referenced assemblies. vatSys is not in the output directory, because the
+            // project does not copy it (Private=False).
+            .SetLib(outputDirectory.ToString())
+            .AddProcessAdditionalArguments($"--lib:\"{vatSysExePath.Parent}\"");
+
+        Log.Information("Repacking {Count} assemblies into {MainAssembly}", assembliesToMerge.Length, mainAssembly);
+        foreach (var assembly in assembliesToMerge)
+        {
+            Log.Information("  - {Assembly}", assembly.Name);
+        }
+
+        ILRepackTasks.ILRepack(settings);
+
+        foreach (var assembly in assembliesToMerge)
+        {
+            assembly.DeleteFile();
+        }
+    }
+
+    // Uploads each file in the directory to the release
+    static async Task UploadPackages(GitHubClient githubClient, Octokit.Release release, AbsolutePath packageDirectory)
+    {
+        foreach (var packagePath in packageDirectory.GetFiles())
+        {
+            await using var packageStream = File.OpenRead(packagePath);
             var assetUpload = new ReleaseAssetUpload
             {
-                FileName = PluginZipPath.Name,
-                ContentType = "application/zip",
-                RawData = zipStream
+                FileName = packagePath.Name,
+                ContentType = "application/zip", // The .vsext package is a zip file too
+                RawData = packageStream
             };
 
             var asset = await githubClient.Repository.Release.UploadAsset(release, assetUpload);
             Log.Information("Asset uploaded: {AssetUrl}", asset.BrowserDownloadUrl);
-        });
-
-    static AbsolutePath GetVatSysPluginsDirectory(string profileName)
-    {
-        return GetVatSysProfilePath(profileName) / "Plugins";
+        }
     }
 
-    static AbsolutePath GetVatSysProfilePath(string profileName)
-    {
-        var documentsPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-        return Path.Combine(documentsPath, "vatSys Files", "Profiles", profileName);
-    }
-
-    // The version of a release build (e.g., "1.2.3"), or null for all other builds. A build without a version does not
-    // set the version of the assembly.
+    // The version of a release build (e.g., "1.2.3"), or 0.0.0-dev.<UTC time of the build>+<commit sha> for all other
+    // builds (e.g., "0.0.0-dev.20260101120000+1a2b3c4").
     string GetVersion()
     {
         if (!string.IsNullOrEmpty(ForceVersion))
@@ -401,13 +269,17 @@ partial class Build : FalloutBuild
 
         var releaseVersion = VersionFilePath.ReadAllText().Trim();
 
-        // A tag build checks out the release commit without a branch. Thus, also use the release version when the
+        // A tag build checks out the release commit without a branch. So also use the release version when the
         // commit has the tag of the release version.
         var isReleaseBuild =
             GetBranchName() is "main" or "master" ||
             GitRepository?.Tags.Contains($"v{releaseVersion}") == true;
 
-        return isReleaseBuild ? releaseVersion : null;
+        // The time is in the pre-release label, and not only in the build metadata, because SemVer ignores the build
+        // metadata when it compares versions. So two builds of the same commit (for example, with changes that are not
+        // committed) get different versions, and the later build has the higher version.
+        var shortCommit = GitRepository!.Commit[..7];
+        return isReleaseBuild ? releaseVersion : $"0.0.0-dev.{BuildTime:yyyyMMddHHmmss}+{shortCommit}";
     }
 
     // Some CI environments give the branch as a full ref (e.g., "refs/heads/main")

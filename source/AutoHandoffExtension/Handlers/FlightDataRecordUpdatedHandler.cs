@@ -1,8 +1,8 @@
 using MediatR;
-using AutoHandoffPlugin.Configuration;
-using AutoHandoffPlugin.Contracts;
+using AutoHandoff.Configuration;
+using AutoHandoff.Contracts;
 
-namespace AutoHandoffPlugin.Handlers;
+namespace AutoHandoff.Handlers;
 
 /// <summary>
 /// Starts a handoff to the controller of the next sector when the aircraft is near the next Z-Point.

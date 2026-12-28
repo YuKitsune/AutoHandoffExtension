@@ -1,6 +1,6 @@
 using MediatR;
 
-namespace AutoHandoffPlugin.Contracts;
+namespace AutoHandoff.Contracts;
 
 /// <summary>
 /// vatSys updated a flight data record.

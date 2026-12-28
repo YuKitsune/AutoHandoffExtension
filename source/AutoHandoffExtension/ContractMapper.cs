@@ -1,10 +1,10 @@
-using AutoHandoffPlugin.Contracts;
+using AutoHandoff.Contracts;
 using vatsys;
 
-namespace AutoHandoffPlugin;
+namespace AutoHandoff;
 
 /// <summary>
-/// Converts the vatSys types to the contracts in AutoHandoffPlugin.Contracts.
+/// Converts the vatSys types to the contracts in AutoHandoff.Contracts.
 /// </summary>
 public static class ContractMapper
 {
