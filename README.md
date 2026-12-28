@@ -13,18 +13,8 @@
 
 ## About
 
-This extension automatically starts outgoing handoffs.
+A vatSys Extension that automatically initiates outgoing handoffs.
 When an aircraft that you track is about to go into the next sector, it starts the handoff to the controller of that sector.
-
-## AHO Status window
-
-To turn automatic handoff on or off for each sector, open the AHO Status window from the **Settings** menu. Other plugins can also open it with a [message](#open-the-aho-status-window).
-
-- A depressed status button (**ON**) means that the extension starts handoffs to that sector automatically.
-- Select a status button to change it.
-- Select **Enter** to keep the changes, or **Escape** to close the window without the changes.
-
-Automatic handoff is on for all sectors, except the sectors in `DisableAutoHandoffFor` in the configuration.
 
 ## Installation
 
@@ -70,11 +60,6 @@ HandoffLeadTimeSeconds: 60
 DisableAutoHandoffFor: []
 ```
 
-| Property | Description |
-|---|---|
-| `HandoffLeadTimeSeconds` | The extension starts the handoff when the aircraft is this number of seconds, or fewer, from the next Z-Point. It must be more than 0. |
-| `DisableAutoHandoffFor` | The names of the sectors that have automatic handoff off when the extension starts, for example `[GLB, BLA]`. You can turn it on for each of them in the AHO Status window. |
-
 To change the configuration, put your `AutoHandoff.yaml` file in your profile.
 The extension uses the first file that it finds in these folders:
 
@@ -83,10 +68,6 @@ The extension uses the first file that it finds in these folders:
 3. `Profile\Plugins`
 4. `Profile`
 5. The folder of the extension or the plugin (the default file)
-
-If the file is not valid, the extension does not start, and vatSys shows the error.
-If you use the extension, correct the file, then select **Reload** in the Extension Manager.
-If you use the plugin, correct the file, then restart vatSys.
 
 ## Messages
 
@@ -108,8 +89,7 @@ Tells you if automatic handoff is enabled for a flight.
 | Request | `{ "Callsign": "QFA1" }` |
 | Reply | `{ "Callsign": "QFA1", "IsEnabled": true }` |
 
-- `IsEnabled` is `true` unless a plugin disabled automatic handoff for the flight.
-- The reply does not tell you if the extension will start a handoff. For example, automatic handoff can be off for the next sector.
+- `IsEnabled` is `true` unless automatic handoff has been disabled for that aircraft.
 
 ### Enable or disable automatic handoff for a flight
 
