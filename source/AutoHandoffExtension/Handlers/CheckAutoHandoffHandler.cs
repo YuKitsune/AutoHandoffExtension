@@ -7,17 +7,17 @@ namespace AutoHandoff.Handlers;
 /// <summary>
 /// Starts a handoff to the controller of the next sector when the aircraft is near the next Z-Point.
 /// </summary>
-public class FlightDataRecordUpdatedHandler(
+public class CheckAutoHandoffHandler(
     IMediator mediator,
     INetwork network,
     AutoHandoffExclusions exclusions,
     PluginConfiguration configuration,
     TimeProvider timeProvider)
-    : INotificationHandler<FlightDataRecordUpdatedNotification>
+    : IRequestHandler<CheckAutoHandoffRequest>
 {
-    public async Task Handle(FlightDataRecordUpdatedNotification notification, CancellationToken cancellationToken)
+    public async Task Handle(CheckAutoHandoffRequest request, CancellationToken cancellationToken)
     {
-        var flightDataRecord = notification.FlightDataRecord;
+        var flightDataRecord = request.FlightDataRecord;
 
         // Only the controller that tracks the FDR can start a handoff
         if (!flightDataRecord.IsTrackedByMe || flightDataRecord.IsHandoff)

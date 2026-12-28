@@ -13,22 +13,8 @@
 
 ## About
 
-vatSys calculates the Z-Points in the route of each flight. A Z-Point is the point where the aircraft goes into a different airspace volume.
-
-This extension starts a handoff when an aircraft that you track is near the next Z-Point in its route.
-The handoff goes to the controller that owns the sector of that Z-Point.
-
-The extension starts a handoff only when all of these conditions are true:
-
-- You track the flight, and no handoff of the flight is in progress.
-- The aircraft is at the next Z-Point in `HandoffLeadTimeSeconds` or less. See [Configuration](#configuration).
-- The controller of the next sector is online.
-- The controller of the next sector is not you.
-- Automatic handoff is enabled for the flight. It is enabled for all flights, unless a plugin disables it. See [Messages](#messages).
-
-> [!NOTE]
-> The extension does not know about extended coverage.
-> If a controller extends their coverage to the next sector, the extension does not start a handoff to that controller.
+This extension automatically starts outgoing handoffs.
+When an aircraft that you track is about to go into the next sector, it starts the handoff to the controller of that sector.
 
 ## Installation
 

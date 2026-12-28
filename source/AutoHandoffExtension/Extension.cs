@@ -38,6 +38,7 @@ public class Extension : IExtension
     ILogger<Extension> _logger = null!;
     IErrorWindow _errorWindow = null!;
     IMediator _mediator = null!;
+    HandoffCheckWorker? _handoffCheckWorker;
 
     // The service collection already contains the logging services and ExtensionContext
     public void ConfigureExtension(IServiceCollection services, ExtensionContext context)
@@ -52,7 +53,8 @@ public class Extension : IExtension
             .AddMediatR(c => c.RegisterServicesFromAssemblyContaining<Extension>())
             .AddSingleton(_ => LoadConfiguration(context))
             .AddSingleton<INetwork, VatSysNetwork>()
-            .AddSingleton<AutoHandoffExclusions>();
+            .AddSingleton<AutoHandoffExclusions>()
+            .AddSingleton<HandoffCheckWorker>();
     }
 
     public Task StartAsync(IServiceProvider serviceProvider, CancellationToken cancellationToken)
@@ -78,6 +80,10 @@ public class Extension : IExtension
         // The extension host removes this callback when the extension stops
         serviceProvider.GetRequiredService<IVatSysEvents>().SubscribeToFdrUpdates(OnFdrUpdated);
 
+        // The FDR updates can be minutes apart, so also check the tracked flights at a fixed interval
+        _handoffCheckWorker = serviceProvider.GetRequiredService<HandoffCheckWorker>();
+        _handoffCheckWorker.Start();
+
         _logger.LogInformation("{Name} started", Name);
         return Task.CompletedTask;
     }
@@ -86,12 +92,14 @@ public class Extension : IExtension
     // After the extension is stopped, the extension host will dispose all services registered in IServiceProvider for
     // you, so the messenger closes its mailbox, the work queue stops, etc.
     // Anything you've configured yourself, or anything non-IDisposable that needs to be undone should be done here.
-    public Task StopAsync(IServiceProvider serviceProvider, CancellationToken cancellationToken)
+    public async Task StopAsync(IServiceProvider serviceProvider, CancellationToken cancellationToken)
     {
+        // Stop the checks first, so no handoff starts while the extension stops
+        if (_handoffCheckWorker is not null)
+            await _handoffCheckWorker.Stop();
+
         while (_stopActions.Count > 0)
             _stopActions.Pop()();
-
-        return Task.CompletedTask;
     }
 
     // The extension host loads the assembly from bytes, so the assembly has no location. Find the configuration file
@@ -109,20 +117,20 @@ public class Extension : IExtension
     // vatSys calls this on its own threads, not on the UI thread
     void OnFdrUpdated(FDP2.FDR fdr)
     {
-        _ = PublishFlightDataRecordUpdated(fdr);
+        _ = CheckAutoHandoff(fdr);
     }
 
-    async Task PublishFlightDataRecordUpdated(FDP2.FDR fdr)
+    async Task CheckAutoHandoff(FDP2.FDR fdr)
     {
         try
         {
-            var notification = new FlightDataRecordUpdatedNotification(ContractMapper.ToFlightDataRecord(fdr));
-            await _mediator.Publish(notification);
+            var request = new CheckAutoHandoffRequest(ContractMapper.ToFlightDataRecord(fdr));
+            await _mediator.Send(request);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Cannot process the update of {Callsign}", fdr.Callsign);
-            _errorWindow.Show($"Cannot process the update of {fdr.Callsign}: {ex.Message}");
+            _logger.LogError(ex, "Cannot check {Callsign} for a handoff", fdr.Callsign);
+            _errorWindow.Show($"Cannot check {fdr.Callsign} for a handoff: {ex.Message}");
         }
     }
 }
