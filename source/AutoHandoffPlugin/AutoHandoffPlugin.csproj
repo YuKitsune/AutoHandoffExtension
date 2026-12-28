@@ -21,6 +21,7 @@
     <ItemGroup>
         <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
         <PackageReference Include="MediatR" Version="12.4.1" />
+        <PackageReference Include="Microsoft.Bcl.TimeProvider" Version="10.0.1" />
         <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.1" />
         <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.1" />
         <PackageReference Include="Polyfill" Version="11.4.5">
@@ -29,13 +30,14 @@
         </PackageReference>
         <PackageReference Include="vatSysToolbox" Version="0.1.18" />
         <PackageReference Include="vatSysToolbox.MediatR" Version="0.1.18" />
+        <PackageReference Include="YamlDotNet" Version="16.3.0" />
     </ItemGroup>
 
+    <!-- The default configuration. A file in the profile replaces it. -->
     <ItemGroup>
-        <ProjectReference Include="..\MyPlugin.Core\MyPlugin.Core.csproj" />
+        <None Include="AutoHandoffPlugin.yaml" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
-    <!-- This is the only project that references vatSys -->
     <ItemGroup>
         <Reference Include="PresentationCore" />
         <Reference Include="PresentationFramework" />

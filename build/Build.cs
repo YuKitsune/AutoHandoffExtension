@@ -24,7 +24,6 @@ using Serilog;
     [
         nameof(AddNuGetSource),
         nameof(Compile),
-        nameof(Test),
     ],
     ImportSecrets = [nameof(NuGetUsername), nameof(NuGetToken)],
     FetchDepth = 0)]
@@ -76,9 +75,9 @@ partial class Build : FalloutBuild
     const string NuGetSourceName = "YuKitsune";
     const string NuGetSourceUrl = "https://nuget.pkg.github.com/YuKitsune/index.json";
 
-    const string ReleasePluginName = "MyPlugin";
-    const string DebugPluginName = "MyPlugin - Debug";
-    const string PluginAssemblyFileName = "MyPlugin.dll";
+    const string ReleasePluginName = "AutoHandoffPlugin";
+    const string DebugPluginName = "AutoHandoffPlugin - Debug";
+    const string PluginAssemblyFileName = "AutoHandoffPlugin.dll";
 
     // ILRepack does not merge these assemblies into the plugin assembly
     static readonly string[] RepackExcludedAssemblyFileNames =
@@ -89,11 +88,10 @@ partial class Build : FalloutBuild
 
     string PluginDirectoryName => Configuration == Configuration.Debug ? DebugPluginName : ReleasePluginName;
 
-    AbsolutePath PluginProjectPath => RootDirectory / "source" / "MyPlugin" / "MyPlugin.csproj";
-    AbsolutePath TestsProjectPath => RootDirectory / "source" / "MyPlugin.Tests" / "MyPlugin.Tests.csproj";
+    AbsolutePath PluginProjectPath => RootDirectory / "source" / "AutoHandoffPlugin" / "AutoHandoffPlugin.csproj";
     AbsolutePath PluginBuildOutputDirectory => TemporaryDirectory / "build";
     // A build without a version uses the short commit hash, so that you can find the commit of the zip file
-    AbsolutePath PluginZipPath => TemporaryDirectory / $"MyPlugin.{GetVersion() ?? GitRepository.Commit[..7]}.zip";
+    AbsolutePath PluginZipPath => TemporaryDirectory / $"AutoHandoffPlugin.{GetVersion() ?? GitRepository.Commit[..7]}.zip";
     AbsolutePath PluginPackageDirectory => TemporaryDirectory / "package";
 
     // release-please keeps the release version in this file
@@ -267,16 +265,6 @@ partial class Build : FalloutBuild
             Log.Information("Repack complete");
         });
 
-    Target Test => _ => _
-        .After(AddNuGetSource)
-        .Executes(() =>
-        {
-            Log.Information("Running tests");
-            DotNetTasks.DotNetTest(s => s
-                .SetProjectFile(TestsProjectPath)
-                .SetConfiguration(Configuration));
-        });
-
     Target Uninstall => _ => _
         .Requires(() => ProfileName)
         .Executes(() =>
@@ -322,7 +310,6 @@ partial class Build : FalloutBuild
     Target Package => _ => _
         .DependsOn(Compile)
         .DependsOn(Repack)
-        .DependsOn(Test)
         .Requires(() => Configuration == Configuration.Release)
         .Executes(() =>
         {

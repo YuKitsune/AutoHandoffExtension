@@ -1,0 +1,2 @@
+# The plugin starts the handoff when the aircraft is this number of seconds from the next Z-Point.
+HandoffLeadTimeSeconds: 60
