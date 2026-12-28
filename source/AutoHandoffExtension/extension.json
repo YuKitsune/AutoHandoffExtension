@@ -2,7 +2,7 @@
   "schemaVersion": "1.0.0",
   "id": "dev.eoinmotherway.autohandoff",
   "name": "Auto Handoff",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Starts a handoff to the next sector when an aircraft is near the next Z-Point.",
   "entryAssembly": "AutoHandoffExtension.dll"
 }
