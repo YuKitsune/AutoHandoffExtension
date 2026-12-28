@@ -1,0 +1,144 @@
+<UserControl x:Class="AutoHandoff.Windows.AhoStatusView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:extensions="clr-namespace:VatSysExtensions;assembly=VatSysExtensions.Wpf"
+             xmlns:controls="clr-namespace:VatSysExtensions.Controls;assembly=VatSysExtensions.Wpf"
+             xmlns:system="clr-namespace:System;assembly=mscorlib"
+             xmlns:viewModels="clr-namespace:AutoHandoff.ViewModels"
+             xmlns:design="clr-namespace:AutoHandoff.ViewModels.Design"
+             Background="{extensions:VatSysColour WindowBackground}"
+             d:DataContext="{d:DesignInstance Type=design:DesignAhoStatusViewModel, IsDesignTimeCreatable=True}"
+             mc:Ignorable="d">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/VatSysExtensions.Wpf;component/Styles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- The headers and the rows use the same column widths, so the headers are above their columns -->
+            <GridLength x:Key="NameColumnWidth">96</GridLength>
+            <GridLength x:Key="StatusColumnWidth">96</GridLength>
+            <system:Double x:Key="CellWidth">64</system:Double>
+            <system:Double x:Key="CellHeight">22</system:Double>
+
+            <!--
+                Each row is CellHeight and the vertical margin high. The list shows 8 rows, and scrolls by one row at a
+                time.
+            -->
+            <Thickness x:Key="RowMargin">0,2</Thickness>
+            <system:Double x:Key="ListHeight">208</system:Double>
+
+            <!-- Depressed means that automatic handoff to the sector is on -->
+            <Style x:Key="StatusButtonStyle" TargetType="ToggleButton" BasedOn="{StaticResource ToggleButtonBaseStyle}">
+                <Setter Property="Width" Value="{StaticResource CellWidth}" />
+                <Setter Property="Height" Value="{StaticResource CellHeight}" />
+                <Setter Property="Content" Value="OFF" />
+                <Style.Triggers>
+                    <Trigger Property="IsChecked" Value="True">
+                        <Setter Property="Content" Value="ON" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
+            <Style TargetType="Button" BasedOn="{StaticResource ButtonBaseStyle}">
+                <Setter Property="Width" Value="80" />
+                <Setter Property="Height" Value="24" />
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Headers -->
+        <Grid Grid.Row="0" Grid.Column="0" Margin="{x:Static controls:Bevel.BorderThickness}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="{StaticResource NameColumnWidth}" />
+                <ColumnDefinition Width="{StaticResource StatusColumnWidth}" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0"
+                       Style="{StaticResource GenericTextStyle}"
+                       Text="SECTOR NAME"
+                       HorizontalAlignment="Center"
+                       Margin="0,0,0,4" />
+            <TextBlock Grid.Column="1"
+                       Style="{StaticResource GenericTextStyle}"
+                       Text="STATUS"
+                       HorizontalAlignment="Center"
+                       Margin="0,0,0,4" />
+        </Grid>
+
+        <!-- The rows are in a sunken bevel, and the scroll bar is to the right of the bevel -->
+        <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource SunkenBorderStyle}">
+            <ScrollViewer x:Name="SectorsScrollViewer"
+                          Height="{StaticResource ListHeight}"
+                          CanContentScroll="True"
+                          HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Hidden"
+                          Focusable="False">
+                <ItemsControl ItemsSource="{Binding Sectors}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <!--
+                            The rows get their data context from the items. Do not set d:DataContext here: in the
+                            designer, it replaces the item, and the designer cannot make a SectorStatusViewModel.
+                        -->
+                        <DataTemplate DataType="{x:Type viewModels:SectorStatusViewModel}">
+                            <Grid Margin="{StaticResource RowMargin}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="{StaticResource NameColumnWidth}" />
+                                    <ColumnDefinition Width="{StaticResource StatusColumnWidth}" />
+                                </Grid.ColumnDefinitions>
+
+                                <Border Grid.Column="0"
+                                        Width="{StaticResource CellWidth}"
+                                        Height="{StaticResource CellHeight}"
+                                        BorderBrush="{extensions:VatSysColour GenericText}"
+                                        BorderThickness="1">
+                                    <TextBlock Style="{StaticResource GenericTextStyle}"
+                                               Text="{Binding Name}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center" />
+                                </Border>
+
+                                <ToggleButton Grid.Column="1"
+                                              Style="{StaticResource StatusButtonStyle}"
+                                              IsChecked="{Binding IsOn}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Border>
+
+        <controls:CustomScrollBar Grid.Row="1"
+                                  Grid.Column="1"
+                                  Width="16"
+                                  Margin="8,0,0,0"
+                                  ScrollViewer="{Binding ElementName=SectorsScrollViewer}" />
+
+        <!-- The changes take effect only when the controller presses Enter. Escape closes without the changes. -->
+        <Grid Grid.Row="2" Grid.Column="0" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="{StaticResource NameColumnWidth}" />
+                <ColumnDefinition Width="{StaticResource StatusColumnWidth}" />
+            </Grid.ColumnDefinitions>
+            <Button Grid.Column="0" Content="Enter" Command="{Binding EnterCommand}" />
+            <Button Grid.Column="1" Content="Escape" Command="{Binding EscapeCommand}" />
+        </Grid>
+    </Grid>
+</UserControl>

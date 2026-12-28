@@ -1,10 +1,12 @@
 using System.IO;
+using System.Windows.Forms;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using AutoHandoff.Configuration;
 using AutoHandoff.Contracts;
 using vatsys;
+using vatsys.Plugin;
 using VatSysExtensions.Core;
 using VatSysExtensions.Core.Configuration;
 using VatSysExtensions.Core.Infrastructure;
@@ -38,6 +40,7 @@ public class Extension : IExtension
     ILogger<Extension> _logger = null!;
     IErrorWindow _errorWindow = null!;
     IMediator _mediator = null!;
+    WindowManager _windowManager = null!;
     HandoffCheckWorker? _handoffCheckWorker;
 
     // The service collection already contains the logging services and ExtensionContext
@@ -54,6 +57,7 @@ public class Extension : IExtension
             .AddSingleton(_ => LoadConfiguration(context))
             .AddSingleton<INetwork, VatSysNetwork>()
             .AddSingleton<AutoHandoffExclusions>()
+            .AddSingleton<SectorAutoHandoffStates>()
             .AddSingleton<HandoffCheckWorker>();
     }
 
@@ -66,6 +70,10 @@ public class Extension : IExtension
         _logger = serviceProvider.GetRequiredService<ILogger<Extension>>();
         _errorWindow = serviceProvider.GetRequiredService<IErrorWindow>();
         _mediator = serviceProvider.GetRequiredService<IMediator>();
+        _windowManager = serviceProvider.GetRequiredService<WindowManager>();
+
+        AddMenuItem();
+        _stopActions.Push(() => _windowManager.Close(WindowKeys.AhoStatus));
 
         // Connect the MediatR handlers that have [PluginMessageHandler] to the messages from other plugins.
         // Make sure you add all the handlers here before you start the messenger.
@@ -100,6 +108,34 @@ public class Extension : IExtension
 
         while (_stopActions.Count > 0)
             _stopActions.Pop()();
+    }
+
+    void AddMenuItem()
+    {
+        var item = new ToolStripMenuItem("AHO Status");
+        item.Click += (_, _) => _ = OpenAhoStatusWindow();
+
+        MMI.AddCustomMenuItem(new CustomToolStripMenuItem(
+            CustomToolStripMenuItemWindowType.Main,
+            CustomToolStripMenuItemCategory.Settings,
+            item));
+
+        _stopActions.Push(() => item.Owner?.Items.Remove(item));
+    }
+
+    // The menu item click occurs on the UI thread.
+    // An exception that is not caught on the UI thread stops vatSys, so catch the exceptions here.
+    async Task OpenAhoStatusWindow()
+    {
+        try
+        {
+            // The same handler opens the window for the messages from other plugins
+            await _mediator.Publish(new OpenAhoStatusWindowNotification());
+        }
+        catch (Exception ex)
+        {
+            _errorWindow.Show($"Cannot open the AHO Status window: {ex.Message}");
+        }
     }
 
     // The extension host loads the assembly from bytes, so the assembly has no location. Find the configuration file

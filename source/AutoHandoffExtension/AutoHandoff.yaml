@@ -1,2 +1,6 @@
 # The plugin starts the handoff when the aircraft is this number of seconds from the next Z-Point.
 HandoffLeadTimeSeconds: 60
+
+# The names of the sectors that have automatic handoff off when vatSys starts. Turn it on in the AHO Status window.
+# Automatic handoff is on for all the other sectors.
+DisableAutoHandoffFor: []

@@ -11,6 +11,7 @@ public class CheckAutoHandoffHandler(
     IMediator mediator,
     INetwork network,
     AutoHandoffExclusions exclusions,
+    SectorAutoHandoffStates sectorStates,
     PluginConfiguration configuration,
     TimeProvider timeProvider)
     : IRequestHandler<CheckAutoHandoffRequest>
@@ -38,6 +39,10 @@ public class CheckAutoHandoffHandler(
         // controller owns the sector, and not the controller with the callsign of the sector.
         var nextSector = nextZPoint.Sector;
         if (nextSector.Callsign == flightDataRecord.TrackingControllerCallsign)
+            return;
+
+        // The controller turned off automatic handoff to the sector in the AHO Status window
+        if (!sectorStates.IsOn(nextSector.Name))
             return;
 
         if (!network.IsOnline(nextSector.Callsign))

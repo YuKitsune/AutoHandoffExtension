@@ -16,6 +16,16 @@
 This extension automatically starts outgoing handoffs.
 When an aircraft that you track is about to go into the next sector, it starts the handoff to the controller of that sector.
 
+## AHO Status window
+
+To turn automatic handoff on or off for each sector, open the AHO Status window from the **Settings** menu. Other plugins can also open it with a [message](#open-the-aho-status-window).
+
+- A depressed status button (**ON**) means that the extension starts handoffs to that sector automatically.
+- Select a status button to change it.
+- Select **Enter** to keep the changes, or **Escape** to close the window without the changes.
+
+Automatic handoff is on for all sectors, except the sectors in `DisableAutoHandoffFor` in the configuration.
+
 ## Installation
 
 Download the latest version from the [releases page](https://github.com/YuKitsune/AutoHandoffPlugin/releases).
@@ -54,11 +64,16 @@ The extension and the plugin contain a default file.
 ```yaml
 # The plugin starts the handoff when the aircraft is this number of seconds from the next Z-Point.
 HandoffLeadTimeSeconds: 60
+
+# The names of the sectors that have automatic handoff off when vatSys starts. Turn it on in the AHO Status window.
+# Automatic handoff is on for all the other sectors.
+DisableAutoHandoffFor: []
 ```
 
 | Property | Description |
 |---|---|
 | `HandoffLeadTimeSeconds` | The extension starts the handoff when the aircraft is this number of seconds, or fewer, from the next Z-Point. It must be more than 0. |
+| `DisableAutoHandoffFor` | The names of the sectors that have automatic handoff off when the extension starts, for example `[GLB, BLA]`. You can turn it on for each of them in the AHO Status window. |
 
 To change the configuration, put your `AutoHandoff.yaml` file in your profile.
 The extension uses the first file that it finds in these folders:
@@ -94,7 +109,7 @@ Tells you if automatic handoff is enabled for a flight.
 | Reply | `{ "Callsign": "QFA1", "IsEnabled": true }` |
 
 - `IsEnabled` is `true` unless a plugin disabled automatic handoff for the flight.
-- The reply does not tell you if the extension will start a handoff. The extension starts a handoff only when all the conditions in [About](#about) are true.
+- The reply does not tell you if the extension will start a handoff. For example, automatic handoff can be off for the next sector.
 
 ### Enable or disable automatic handoff for a flight
 
@@ -134,4 +149,24 @@ catch (OperationCanceledException)
 {
     // No reply. Auto Handoff is possibly not installed.
 }
+```
+
+### Open the AHO Status window
+
+Opens the [AHO Status window](#aho-status-window), or focuses it if it is already open.
+
+| | |
+|---|---|
+| Kind | Message |
+| Type | `dev.eoinmotherway.autohandoff.open-aho-status-window` |
+| Content type | `application/json` |
+| Content | `{}` |
+| Reply | None |
+
+```csharp
+await messenger.SendAsync(
+    "dev.eoinmotherway.autohandoff",
+    "dev.eoinmotherway.autohandoff.open-aho-status-window",
+    new { },
+    new JsonMessageSerializer());
 ```

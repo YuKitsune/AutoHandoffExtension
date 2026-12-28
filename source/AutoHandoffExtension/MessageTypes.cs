@@ -17,4 +17,10 @@ public static class MessageTypes
     /// <see cref="Contracts.AutoHandoffStateResponse"/>.
     /// </summary>
     public const string SetAutoHandoffState = $"{Extension.MailboxName}.set-auto-handoff-state";
+
+    /// <summary>
+    /// The payload is an <see cref="Contracts.OpenAhoStatusWindowNotification"/>, as an empty JSON object. There is
+    /// no reply.
+    /// </summary>
+    public const string OpenAhoStatusWindow = $"{Extension.MailboxName}.open-aho-status-window";
 }
